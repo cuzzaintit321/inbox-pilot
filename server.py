@@ -12,7 +12,7 @@ from app.drafts import draft_reply
 load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv('FLASK_SECRET_KEY') or secrets.token_hex(32)
-app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax')
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', MAX_CONTENT_LENGTH=128*1024, TRUSTED_HOSTS=['localhost','127.0.0.1'])
 # Local only in-memory state; restarting clears authorization and reviewed drafts.
 auth_store = {}
 review_store = {}
@@ -93,8 +93,11 @@ def prepare(threads):
 
 @app.post('/scan')
 def scan():
-    days = max(1,min(90,int(request.form.get('days',7))))
-    threshold = max(0,min(30,int(request.form.get('threshold',3))))
+    try:
+        days = max(1,min(90,int(request.form.get('days',7))))
+        threshold = max(0,min(30,int(request.form.get('threshold',3))))
+    except ValueError:
+        return 'Invalid scan settings', 400
     session['days'],session['threshold'] = days,threshold
     if session.get('demo') and not credentials():
         review_store[current_id()] = prepare(demo_items())
@@ -104,7 +107,7 @@ def scan():
             review_store[current_id()] = prepare(results)
         except Exception as exc:
             flash('Scan failed. Check your Gmail authorization and try reconnecting.', 'error')
-            app.logger.warning('Gmail scan error: %s', exc)
+            app.logger.warning('Gmail scan error: %s', type(exc).__name__)
     else: flash('Connect Gmail or open demo mode first.', 'error')
     return redirect(url_for('index'))
 
@@ -140,7 +143,7 @@ def send(thread_id):
         thread['status']='sent'
         flash('Reply sent for this thread only.', 'success')
     except Exception as exc:
-        app.logger.warning('Send error: %s',exc)
+        app.logger.warning('Send error: %s',type(exc).__name__)
         flash('Gmail could not send this reply. Nothing has been marked sent.', 'error')
     return redirect(url_for('index')+'#'+thread_id)
 
