@@ -92,3 +92,7 @@ MIT — see [LICENSE](LICENSE).
 Existing MIT-licensed material remains available under the MIT license, including commercial use. Separately designated original proprietary material requires prior written authorization and agreed licensing fees for commercial use, redistribution, resale or white-label licensing, except as permitted by law or GitHub terms.
 
 For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
+
+## automated validation
+
+[CI workflow](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml): Python regression tests; verify Gmail authorization and explicit send approval separately.
