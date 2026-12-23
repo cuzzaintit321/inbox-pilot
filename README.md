@@ -1,87 +1,137 @@
 # ✉ Inbox Pilot — AI-Powered Inbox Assistant
 
-A runnable, local-first Gmail follow-up assistant with an elegant web UI. Find messages that *might* need a reply, read the actual conversation alongside an editable suggestion, and **send each reply only after explicit approval**.
+[![Tests](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml/badge.svg)](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml)
+
+A runnable, local-first Gmail follow-up assistant with a responsive web UI. Find messages that *might* need a reply, read the full conversation alongside an editable suggestion, and **send each reply only after explicit approval**.
 
 ![Inbox Pilot cover](assets/cover.png)
 
 ## Features
 
-- Google OAuth Gmail connection, with read/modify and send scopes
-- Configurable 7–90-day search and minimum wait threshold
-- Conversation-aware ranking: skips threads where you replied last, typical automated mail, and messages with no obvious request
-- Original email and editable reply displayed side by side
-- Optional OpenAI drafting (falls back to a safe generic acknowledgment without an API key)
-- Deliberate per-thread send flow: save edits, type `SEND THIS REPLY`, and accept the browser confirmation
-- **Demo mode** with fictitious email examples and sending disabled
-- Responsive, mobile-friendly dark dashboard
+- Google OAuth 2.0 Gmail connection with S256 PKCE, state verification, and automatic token refresh
+- Configurable 7–90-day search window and 0–7-day minimum wait threshold
+- Conversation-aware ranking: skips threads where you replied last, automated/promotional emails, and messages without an apparent request
+- Original email thread and editable reply displayed side by side
+- Optional OpenAI drafting with bounded timeouts (falls back safely to a generic template without an API key)
+- Deliberate per-thread send gate: save edits, type `SEND THIS REPLY`, and accept the browser confirmation
+- **Demo mode** with fictitious email examples and sending strictly disabled
+- Production hardening: per-session CSRF & origin checks, strict CSP without inline scripts, rate limiting, header-injection protection, `/health` & `/ready` probes, and non-root read-only Docker support
 
-## Quick start
+## Quick start (local Python)
 
 Python 3.10+ recommended.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/inbox-pilot.git
+git clone https://github.com/cuzzaintit321/inbox-pilot.git
 cd inbox-pilot
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 python server.py
 ```
 
-Open http://127.0.0.1:5000 and select **Explore sample inbox** to test instantly.
+Open `http://127.0.0.1:5000` and select **Explore sample inbox** to test instantly.
 
 ### Gmail connection
 
-1. In [Google Cloud Console](https://console.cloud.google.com/), create/select a project.
-2. Configure the OAuth consent screen (External/testing as applicable) and add your Gmail user as a test user if the app remains in testing.
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project.
+2. Configure the OAuth consent screen and add your Gmail address as a test user while in testing mode.
 3. Create a **Web application** OAuth 2.0 client.
-4. Add `http://localhost:5000/oauth/callback` to **Authorized redirect URIs**.
-5. Copy the client ID and secret into `.env` and set `FLASK_SECRET_KEY` to a random string (e.g. `python -c 'import secrets; print(secrets.token_hex(32))'`).
+4. Add `http://localhost:5000/oauth/callback` (or your HTTPS callback URL) to **Authorized redirect URIs**.
+5. Copy `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` into `.env`, and generate a strong `FLASK_SECRET_KEY`:
+   ```bash
+   python -c 'import secrets; print(secrets.token_hex(32))'
+   ```
 6. Restart the server and select **Connect Gmail**.
 
-Some Gmail scopes are restricted/sensitive and a public deployment may require Google verification and security assessment. For a local personal prototype, use the appropriate test configuration. Do not commit `.env` or OAuth tokens.
+> [!NOTE]
+> Some Gmail scopes are restricted/sensitive and public deployments may require Google verification. Do not commit `.env` or OAuth tokens.
 
 ### Optional AI-generated replies
 
-Add an `OPENAI_API_KEY` to `.env` and choose the model using `OPENAI_MODEL`. This sends excerpts of relevant conversation threads to the selected AI service for drafting. **Do not enable it for confidential messages unless you have permission to share their content.** Without the key, the app uses a generic draft that should be carefully edited.
+Set `OPENAI_API_KEY` in `.env` and optionally configure `OPENAI_MODEL` (default `gpt-4.1-mini`) and `OPENAI_TIMEOUT_SECONDS` (default `20`). Excerpts of up to the last 6 messages in candidate threads are sent to OpenAI for drafting. **Do not enable this for confidential messages unless permitted.** Without `OPENAI_API_KEY`, the app uses a local template fallback.
 
-## How it works
+## Docker & production deployment
 
-1. **Scan** the mailbox for recent activity.
-2. Fetch entire conversation threads to establish who sent the last message.
-3. Exclude obvious automated/promotional messages, recent messages below your chosen wait threshold, and messages lacking a clear request.
-4. Create an initial draft and display it beside the actual email history.
-5. Edit/save, and optionally explicitly send a *single* thread. The app never sends in the background.
+Run with Docker Compose (configured with a non-root user, `read_only: true`, `cap_drop: ALL`, `no-new-privileges`, memory/PID limits, and `/health` healthcheck):
 
-The filtering is heuristic, not guaranteed to find every email awaiting action. Search results are capped at 100 recent messages in this prototype. A message can need a reply without having a question mark or request keywords; review your inbox as well.
+```bash
+cp .env.example .env
+# Edit .env with strong FLASK_SECRET_KEY and OAuth values
+docker compose up --build
+```
+
+For production deployments behind an HTTPS reverse proxy:
+- Set `APP_ENV=production` and a random `FLASK_SECRET_KEY` (>= 32 characters; startup fails closed if weak or placeholder).
+- Set `SESSION_COOKIE_SECURE=1` and remove/disable `OAUTHLIB_INSECURE_TRANSPORT`.
+- Set `ALLOWED_HOSTS` to your exact hostnames (wildcards are rejected).
+- Set `TRUST_PROXY_COUNT` (e.g., `1`) only when behind a trusted reverse proxy.
+- Run Gunicorn with a **single worker and multiple threads** (`gunicorn --workers 1 --threads 4 --bind 0.0.0.0:5000 server:app`) because session credentials and reviewed drafts are stored in process memory.
+
+## Configuration reference
+
+| Variable | Default | Purpose |
+| -------- | ------- | ------- |
+| `APP_ENV` | `development` | `development` or `production` (enforces non-placeholder secret key) |
+| `FLASK_SECRET_KEY` | Ephemeral in dev | Session signing key (>= 32 chars required in production) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated trusted `Host` headers |
+| `SESSION_COOKIE_SECURE` | `0` (`1` in prod/HTTPS) | Marks session cookie `Secure` |
+| `SESSION_TTL_HOURS` | `4` | In-memory store and session lifetime (1–24 hours) |
+| `MAX_ACTIVE_SESSIONS` | `500` | Bounded capacity for in-memory session stores |
+| `TRUST_PROXY_COUNT` | `0` | Number of trusted reverse-proxy hops for `ProxyFix` |
+| `GOOGLE_CLIENT_ID` / `SECRET` | *(empty)* | Google OAuth 2.0 Web Client credentials |
+| `GOOGLE_REDIRECT_URI` | `http://localhost:5000/oauth/callback` | Authorized OAuth callback URL (`https://` or localhost HTTP) |
+| `GMAIL_TIMEOUT_SECONDS` | `15` | HTTP timeout for Gmail API calls (1–60s) |
+| `OPENAI_API_KEY` | *(empty)* | Enables optional AI draft generation |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI model for reply drafts |
+| `OPENAI_TIMEOUT_SECONDS` | `20` | OpenAI API timeout (1–120s) |
+| `RATE_LIMIT_ENABLED` | `1` | Enables sliding-window rate limits (`1` or `0`) |
+| `OAUTHLIB_INSECURE_TRANSPORT` | `1` | Local HTTP OAuth exemption (disable in HTTPS production) |
+
+## HTTP endpoints
+
+| Endpoint | Method | Description |
+| -------- | ------ | ----------- |
+| `/` | `GET` | Main review dashboard |
+| `/health`, `/healthz` | `GET` | Liveness status JSON (`status`, `version`, configuration flags) |
+| `/ready` | `GET` | Readiness status JSON (`200` when valid, `503` if invalid config) |
+| `/oauth/start` | `GET` | Initiates Google OAuth 2.0 + S256 PKCE authorization |
+| `/oauth/callback` | `GET` | Completes OAuth exchange and rotates session/CSRF tokens |
+| `/demo` | `POST` | Loads sample inbox threads in read-only demo mode (CSRF protected) |
+| `/scan` | `POST` | Scans demo or Gmail threads within `days`/`threshold` bounds (CSRF protected) |
+| `/draft/<thread_id>` | `POST` | Saves local reply edits for a single thread (CSRF protected) |
+| `/send/<thread_id>` | `POST` | Sends a single approved reply after phrase & body verification (CSRF protected) |
+| `/disconnect` | `POST` | Clears local session, auth tokens, and reviewed threads (CSRF protected) |
 
 ## Safeguards and limitations
 
-- Demo mode **cannot send** email.
-- Scanning/drafting **never sends** email.
-- Gmail tokens and draft state are kept in local server memory, not committed to disk. Restarting the server clears them; token expiry may require reconnecting.
-- Only run locally on `127.0.0.1` without adding production-grade user accounts, persistent encrypted session storage, CSRF protection, token refresh, rate limiting, and HTTPS.
-- This is a **manual app**, not an automatically scheduled monitoring agent. Recurring scheduling is a future enhancement.
-- UI examples are fictitious; the app does not claim to have obtained interview invitations in your inbox.
+- Demo mode **never sends** email.
+- Scanning and drafting **never send** email.
+- Gmail tokens and reviewed drafts reside in bounded, TTL-expiring server memory (`BoundedSessionStore`), not persisted to disk; restarting the server clears them.
+- Filtering is heuristic (capped at 100 recent search messages by default) and is not guaranteed to surface every thread requiring action.
+- Multi-user hosted production deployments would additionally require persistent encrypted session/token storage and user accounts (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 
-## Run tests
+## Run checks and tests
 
 ```bash
-pytest -q
+pip install -r requirements-dev.txt
+ruff check .
+bandit -r server.py app/
+pip-audit -r requirements.txt
+pytest -v
 ```
 
-## Suggested roadmap
+## Documentation
 
-- Microsoft Outlook/Microsoft Graph support
-- Scheduled scans with notifications (but never automated sending)
-- Encrypted persistent state and multi-user deployment
-- User-configurable VIP senders, urgency tags, and semantic classification
-- Full pagination, stronger tracking of reply status, and per-message audit history
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Security Policy](SECURITY.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
 
 ## Tech stack
 
-Python · Flask · Gmail API · Google OAuth 2.0 · OpenAI API (optional) · HTML/CSS
+Python · Flask · Gunicorn · Gmail API · Google OAuth 2.0 (PKCE) · OpenAI API (optional) · Docker · HTML/CSS/JS
 
 ## License
 
@@ -93,6 +143,6 @@ Existing MIT-licensed material remains available under the MIT license, includin
 
 For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
 
-## automated validation
+## Automated validation
 
-[CI workflow](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml): Python regression tests; verify Gmail authorization and explicit send approval separately.
+[CI workflow](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml): Runs Ruff lint, Bandit static security scan, `pip-audit` dependency vulnerability scan, full `pytest` suite, and Docker image/Compose validation on every push and pull request.

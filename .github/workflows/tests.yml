@@ -2,6 +2,7 @@ name: Tests
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -11,5 +12,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt
-      - run: python -m pytest -q
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Lint with Ruff
+        run: ruff check .
+      - name: Static security scan with Bandit
+        run: bandit -r server.py app/
+      - name: Dependency vulnerability audit
+        run: pip-audit -r requirements.txt
+      - name: Run regression test suite
+        run: python -m pytest -v
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+      - name: Build Docker image
+        run: docker build -t inbox-pilot:ci .
