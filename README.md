@@ -1,8 +1,21 @@
 # ✉ Inbox Pilot — AI-Powered Inbox Assistant
 
+[![Automated checks](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml/badge.svg)](https://github.com/cuzzaintit321/inbox-pilot/actions/workflows/tests.yml)
+
 A runnable, local-first Gmail follow-up assistant with an elegant web UI. Find messages that *might* need a reply, read the actual conversation alongside an editable suggestion, and **send each reply only after explicit approval**.
 
 ![Inbox Pilot cover](assets/cover.png)
+
+## Engineering overview
+
+A human-in-the-loop email assistant that separates discovery, suggested replies, editing and authorized sending. Gmail OAuth and optional model drafting support the workflow; the send boundary remains an explicit operator action.
+
+**Source map**
+
+- [`server.py`](server.py) — Local server entry point.
+- [`app`](app) — Application and integration code.
+- [`templates`](templates) — Review interface.
+- [`tests`](tests) — Regression suite.
 
 ## Features
 
@@ -20,7 +33,7 @@ A runnable, local-first Gmail follow-up assistant with an elegant web UI. Find m
 Python 3.10+ recommended.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/inbox-pilot.git
+git clone https://github.com/cuzzaintit321/inbox-pilot.git
 cd inbox-pilot
 python -m venv .venv
 source .venv/bin/activate
