@@ -1,0 +1,32 @@
+[project]
+name = "inbox-pilot"
+version = "0.2.0"
+description = "Local-first Gmail follow-up assistant with human-approved sending only."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "Flask>=3.1,<4",
+  "requests>=2.32,<3",
+  "google-auth-oauthlib>=1.2.2,<2",
+  "google-api-python-client>=2.150,<3",
+  "openai>=1.70,<3",
+  "python-dotenv>=1.0,<2",
+  "gunicorn>=23,<25",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "BLE", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S101", "S105", "S106"]
+
+[tool.bandit]
+targets = ["server.py", "app"]
