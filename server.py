@@ -422,7 +422,7 @@ def scan() -> Any:
         return "Invalid scan settings", 400
     session["days"], session["threshold"] = days, threshold
     sid = current_id()
-    if session.get("demo") and not credentials():
+    if session.get("demo"):
         review_store.set(sid, prepare(demo_items()))
     elif credentials():
         try:
