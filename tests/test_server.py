@@ -113,6 +113,30 @@ def test_demo_flow_edit_and_blocked_send(client):
     mock_send.assert_not_called()
 
 
+def test_demo_scan_stays_isolated_when_gmail_is_connected(client):
+    csrf = _extract_csrf_token(client.get("/").get_data(as_text=True))
+    with client.session_transaction() as sess:
+        sid = sess["sid"]
+        sess["demo"] = True
+    server.auth_store.set(sid, {"token": "fake-token"})
+
+    with (
+        patch("server._build_gmail_service_for_session") as build_service,
+        patch("server.load_candidates") as load_candidates,
+    ):
+        response = client.post(
+            "/scan",
+            data={"csrf_token": csrf, "days": "14", "threshold": "3"},
+            follow_redirects=True,
+        )
+
+    assert response.status_code == 200
+    assert "Interview scheduling" in response.get_data(as_text=True)
+    build_service.assert_not_called()
+    load_candidates.assert_not_called()
+    assert [item["id"] for item in server.review_store.get(sid)] == ["demo-1", "demo-2"]
+
+
 def test_xss_payload_is_escaped_and_not_inline_script(client):
     csrf = _extract_csrf_token(client.get("/").get_data(as_text=True))
     client.post("/demo", data={"csrf_token": csrf})
